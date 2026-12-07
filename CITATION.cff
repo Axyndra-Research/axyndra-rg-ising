@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use or benchmark 4L-RG (axyndra-rg-ising), please cite it as below."
+title: "Axyndra RG-Ising (4L-RG): Multi-Level Recursive Real-Space Domain Renormalization for GPU Ising and QUBO Optimization"
+type: software
+authors:
+  - family-names: "Aleman"
+    given-names: "Christopher"
+    affiliation: "Axyndra Research"
+    email: "chris@axyndra-research.org"
+repository-code: "https://github.com/Axyndra-Research/axyndra-rg-ising"
+url: "https://axyndra-research.org/q-genesis/"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-07"
+keywords:
+  - ising-model
+  - spin-glass
+  - qubo
+  - max-cut
+  - renormalization-group
+  - parallel-tempering
+  - simulated-bifurcation
+  - cuda
