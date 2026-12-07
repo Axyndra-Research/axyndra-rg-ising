@@ -1,5 +1,7 @@
 # Axyndra RG-Ising (`4L-RG`)
 
+[![DOI](https://zenodo.org/badge/github/1487565918.svg)](https://doi.org/10.5281/zenodo.24957788)
+
 **Multi-Level Recursive Real-Space Domain Renormalization for GPU Ising / QUBO Optimization**
 
 *Axyndra Research — Project Q-Genesis (Independent External Replication Release)*
