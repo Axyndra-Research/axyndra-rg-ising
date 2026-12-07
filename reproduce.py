@@ -5,6 +5,8 @@ Examples:
   python reproduce.py --suite gset       # All 12 Stanford G-set benchmarks (G11 .. G81, n=800..20,000)
   python reproduce.py --suite 3d         # NP-hard 3D exact tile-planted & 3D Edwards-Anderson
   python reproduce.py --suite scale65k   # Mega-scale n=16,384..65,536 (1L vs 4L ablation & PT+4L-RG)
+  python reproduce.py --suite katzgraber # Thermodynamic-length Katzgraber (2006) adaptive PT+ICM vs GPU-4L-RG
+  python reproduce.py --suite million    # Full-GPU 4L-RG scaling at n = 262,144 (512^2, 64^3) & 1,048,576 (1024^2)
   python reproduce.py --suite full       # Everything above
 """
 
@@ -21,6 +23,8 @@ import torch
 warnings.filterwarnings("ignore", message="Sparse CSR tensor support is in beta state")
 warnings.filterwarnings("ignore", message="Sparse invariant checks are implicitly disabled")
 
+from rg_ising.adaptive_pt import run_adaptive_pt_icm
+from rg_ising.gpu_rg import make_gpu_rg_solver, run_dsb_gpu_4lrg
 from rg_ising.graph import (
     gen_2d_torus,
     gen_3d_cubic,
@@ -110,9 +114,59 @@ def run_scale65k_suite(device, kernels, seed: int) -> list[dict]:
     return rows
 
 
+def run_katzgraber_suite(device, kernels, seed: int) -> list[dict]:
+    if kernels is None:
+        raise RuntimeError("Native CUDA NVRTC kernels required for --suite katzgraber.")
+    print("\n=== Katzgraber (2006) Thermodynamic-Length Adaptive PT+ICM vs GPU-4L-RG ===")
+    gpu_rg = make_gpu_rg_solver(kernels)
+    rows = []
+    specs = [
+        ("chimera_44x44", gen_chimera(44, 44, seed + 400), 4.5, 1.4),
+        ("cubic_30x30x30", gen_3d_cubic(30, seed + 401), 15.0, 3.5),
+        ("torus_256x256", gen_2d_torus(256, seed + 402), 5.5, 1.4),
+    ]
+    for idx, (name, g, budget_s, rg_int) in enumerate(specs):
+        r_stat = run_adaptive_pt_icm(kernels, g, device, budget_s, seed + 400 + idx, adaptive_beta=False, use_4lrg=False)
+        r_adp = run_adaptive_pt_icm(kernels, g, device, budget_s, seed + 400 + idx, adaptive_beta=True, use_4lrg=False)
+        r_rg = run_adaptive_pt_icm(kernels, g, device, budget_s, seed + 400 + idx, adaptive_beta=True, use_4lrg=True, rg_solver=gpu_rg, rg_interval_s=rg_int)
+        print(
+            f"{name:15s} n={g.n:5d} ({budget_s:4.1f}s) | StaticPT={r_stat['best_fp64']:9.2f} | "
+            f"KatzgraberPT={r_adp['best_fp64']:9.2f} ({r_adp['best_fp64']-r_stat['best_fp64']:+7.2f}) | "
+            f"AdaptPT+GPU-4L-RG={r_rg['best_fp64']:9.2f} (vs_adapt={r_rg['best_fp64']-r_adp['best_fp64']:+8.2f}, VRAM={r_rg['peak_vram_mib']:.1f} MiB)"
+        )
+        rows.append({"instance": name, "n": g.n, "static_pt": r_stat, "katzgraber_pt": r_adp, "adapt_pt_gpu_4lrg": r_rg})
+    return rows
+
+
+def run_million_suite(device, kernels, seed: int) -> list[dict]:
+    if kernels is None:
+        raise RuntimeError("Native CUDA NVRTC kernels required for --suite million.")
+    print("\n=== Ultra-Scale Full-GPU 4L-RG Suite (n = 262,144 -> 1,048,576 Spins) ===")
+    rows = []
+    specs = [
+        ("torus_512x512", lambda: gen_2d_torus(512, seed + 500), 10.0, 64),
+        ("cubic_64x64x64", lambda: gen_3d_cubic(64, seed + 501), 12.0, 64),
+        ("torus_1024x1024", lambda: gen_2d_torus(1024, seed + 502), 16.0, 32),
+    ]
+    for idx, (name, gen_fn, budget_s, batch) in enumerate(specs):
+        g = gen_fn()
+        r_dsb = run_dsb_gpu_4lrg(kernels, g, device, budget_s, seed + 500 + idx, use_4lrg=False, batch=batch)
+        r_rg = run_dsb_gpu_4lrg(kernels, g, device, budget_s, seed + 500 + idx, use_4lrg=True, batch=batch)
+        diff = r_rg["best_fp64"] - r_dsb["best_fp64"]
+        rel = 100.0 * diff / max(abs(r_dsb["best_fp64"]), 1.0)
+        print(
+            f"{name:15s} n={g.n:9,d} ({budget_s:4.1f}s) | PureDSB={r_dsb['best_fp64']:10.2f} | "
+            f"dSB+GPU-4L-RG={r_rg['best_fp64']:10.2f} (diff={diff:+8.2f} [{rel:+.3f}%], VRAM={r_rg['peak_vram_mib']:.1f} MiB)"
+        )
+        rows.append({"instance": name, "n": g.n, "pure_dsb": r_dsb, "dsb_gpu_4lrg": r_rg, "delta": round(diff, 4)})
+        del g
+        torch.cuda.empty_cache()
+    return rows
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Reproduce Axyndra RG-Ising (4L-RG) benchmarks")
-    ap.add_argument("--suite", choices=["smoke", "quick", "gset", "3d", "scale65k", "full"], default="quick")
+    ap.add_argument("--suite", choices=["smoke", "quick", "gset", "3d", "scale65k", "katzgraber", "million", "full"], default="quick")
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--out", default="reproduce_results.json")
@@ -138,10 +192,17 @@ def main() -> None:
         results["3d"] = run_3d_suite(device, kernels, args.seed)
     elif args.suite == "scale65k":
         results["scale65k"] = run_scale65k_suite(device, kernels, args.seed)
+    elif args.suite == "katzgraber":
+        results["katzgraber"] = run_katzgraber_suite(device, kernels, args.seed)
+    elif args.suite == "million":
+        results["million"] = run_million_suite(device, kernels, args.seed)
     elif args.suite == "full":
         results["gset"] = run_gset_suite(device, kernels, GSET_ALL, args.seed)
         results["3d"] = run_3d_suite(device, kernels, args.seed)
         results["scale65k"] = run_scale65k_suite(device, kernels, args.seed)
+        if kernels is not None:
+            results["katzgraber"] = run_katzgraber_suite(device, kernels, args.seed)
+            results["million"] = run_million_suite(device, kernels, args.seed)
 
     Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nSaved verified receipt -> {args.out}")

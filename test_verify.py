@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import unittest
 import numpy as np
+import torch
 
+from rg_ising.adaptive_pt import katzgraber_update_betas
+from rg_ising.gpu_rg import (
+    connected_signature_domains_gpu,
+    contract_sparse_graph_gpu,
+    exact_fp64_energy_gpu,
+)
 from rg_ising.graph import (
     SparseIsingGraph,
     exact_fp64_energy,
     gen_2d_torus,
+    gen_3d_cubic,
     gen_tile_planted_2d,
     gen_tile_planted_3d,
 )
+from rg_ising.native_cuda import try_load_native_kernels
 from rg_ising.solvers import connected_signature_domains, contract_sparse_graph
 
 
@@ -66,6 +75,41 @@ class TestAxyndraRGIsing(unittest.TestCase):
         g, e_opt, s_star = gen_tile_planted_3d(6, seed=123)
         self.assertEqual(len(g.edges_u), 3 * g.n)
         self.assertAlmostEqual(exact_fp64_energy(s_star, g), e_opt, places=9)
+
+    def test_katzgraber_thermodynamic_length_update(self) -> None:
+        m = 32
+        betas = np.geomspace(0.05, 5.0, m).astype(np.float32)
+        mean_e = 1000.0 * np.tanh(betas.astype(np.float64))
+        zeros = np.zeros(m, dtype=np.int64)
+        new_b = katzgraber_update_betas(
+            betas, np.full(m - 1, 50, dtype=np.int64), np.full(m - 1, 100, dtype=np.int64),
+            zeros, zeros, mean_energies=mean_e
+        )
+        self.assertAlmostEqual(float(new_b[0]), float(betas[0]), places=6)
+        self.assertAlmostEqual(float(new_b[-1]), float(betas[-1]), places=6)
+        self.assertTrue(np.all(np.diff(new_b) > 0.0))
+
+    def test_gpu_4lrg_exact_equivalence_and_fp64(self) -> None:
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA GPU required for GPU 4L-RG kernel verification")
+        device = torch.device("cuda:0")
+        k = try_load_native_kernels(device)
+        if k is None:
+            self.skipTest("NVRTC unavailable for native CUDA kernel test")
+        g = gen_3d_cubic(8, seed=77)
+        rng = np.random.default_rng(77)
+        elites = rng.choice(np.array([-1.0, 1.0], dtype=np.float32), size=(4, g.n))
+        dom_c, m_c, _ = connected_signature_domains(elites, g, target_max_domains=2048)
+        dom_g_t, m_g, _ = connected_signature_domains_gpu(k, torch.tensor(elites, device=device), g, target_max_domains=2048)
+        self.assertEqual(m_g, m_c)
+        dom_g = dom_g_t.cpu().numpy()
+        # Verify bijective equivalence of connected-component partitions
+        pairs = set(zip(dom_c.tolist(), dom_g.tolist()))
+        self.assertEqual(len(pairs), m_c)
+        # Verify exact FP64 Hamiltonian identity under GPU contraction
+        s0_gpu = torch.tensor(elites[0], device=device)
+        mg, intra = contract_sparse_graph_gpu(s0_gpu, dom_g_t, m_g, g)
+        self.assertAlmostEqual(exact_fp64_energy_gpu(s0_gpu, g), intra + exact_fp64_energy(np.ones(m_g, dtype=np.float32), mg), places=4)
 
 
 if __name__ == "__main__":

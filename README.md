@@ -1,12 +1,10 @@
 # Axyndra RG-Ising (`4L-RG`)
 
-[![DOI](https://zenodo.org/badge/github/1487565918.svg)](https://doi.org/10.5281/zenodo.24957788)
-
 **Multi-Level Recursive Real-Space Domain Renormalization for GPU Ising / QUBO Optimization**
 
 *Axyndra Research — Project Q-Genesis (Independent External Replication Release)*
 
-`4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator that accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** native CUDA C++ 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 65,536$ spins** in `< 380 MB` VRAM.
+`4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator featuring **full-GPU native CUDA C++ Shiloach–Vishkin connected-component coarsening** (`GPU-4L-RG`). It accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** thermodynamic-length Katzgraber (2006) adaptive 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 1,048,576$ spins** in **`1.00–1.03 GiB` VRAM** on both desktop (RTX 4090) and 8 GiB laptop (RTX 4060) GPUs.
 
 > **Status & Call for External Reproduction:** All results below were produced and audited internally (including a zero-shared-code Union-Find reimplementation and exact open-source solver checks). We are releasing this clean, self-contained replication package specifically to invite **independent external reproduction and adversarial stress-testing** on separate hardware.
 
@@ -42,7 +40,22 @@ Both `PT+4L-RG` and `Pure PT+ICM` run on the **exact same fused `sm_89` Native C
 | **2D Torus `256×256`** (`380 MB` VRAM) | 65,536 | `85,976.60` in **`10.2 s`** | Failed at `100.1 s` (`41.1M` rep-sweeps, `+310.4` behind) | **`>9.80×`** |
 | **10-Seed Power (3D `20³` + Chimera `32²`)** | 8k–8.2k | **8/10 wins** (`5/5` Chimera) | — | **Wilcoxon $p = 0.0098$** |
 
-### 3. Non-Planar NP-Hard 3D Exact Tile-Planted Spin Glasses vs Exact Solvers & 1-Level Ablation
+### 3. 10-Seed Statistical Audit: Katzgraber (2006) Adaptive CUDA `PT+ICM` & Million-Spin Scaling (`60/60` RTX 4090 + `20/20` RTX 4060)
+Upgrading the fused native CUDA C++ `PT+ICM` engine with Predescu (2004) / Katzgraber (2006) thermodynamic-length adaptive $\beta$-scheduling beat static geometric GPU `PT+ICM` **`27/30`** (`8/10` Chimera, `9/10` 2D `256²`, `10/10` 3D `30³`). Coupling `GPU-4L-RG` (`25.5×–129.7×` faster coarsening than CPU BFS) to that identical adaptive engine still swept **`60/60`** on RTX 4090 and **`20/20`** on a 24-SM / 8 GiB RTX 4060 Laptop GPU:
+
+| Unseen Family (Matched Budget) | $n$ | Control (Identical Native CUDA Engine) | RTX 4090 (10 Seeds, Mean ± Std) | RTX 4060 Laptop (5 Seeds) | Peak Alloc VRAM |
+|---|---:|---|---:|---:|---:|
+| **Chimera `44×44`** (`4.5 s`) | 15,488 | Katzgraber (2006) Adaptive `PT+ICM` | **`+126.76 ± 15.91`** (`10/10`, $d=7.97$) | **`+130.52 ± 18.95`** (`5/5`) | `43.5 MiB` |
+| **3D Cubic `30³`** (`15.0 s`, NP-hard)\* | 27,000 | Katzgraber (2006) Adaptive `PT+ICM` | **`+64.62 ± 48.04`** (`10/10`, $d=1.35$) | — | `59.0 MiB` |
+| **2D Torus `256×256`** (`5.5 s`) | 65,536 | Katzgraber (2006) Adaptive `PT+ICM` | **`+645.70 ± 163.61`** (`10/10`, $d=3.95$) | **`+457.28 ± 210.34`** (`5/5`) | `123.5–130.6 MiB` |
+| **2D Torus `512×512`** (`10.0 s`) | 262,144 | Pure Native CUDA `dSB` | **`+1,763.96 ± 294.83`** (`+0.525%`, `10/10`) | **`+1,705.81 ± 407.65`** (`5/5`) | `402.0–405.7 MiB` |
+| **3D Cubic `64³`** (`12.0 s`, NP-hard)\*\* | 262,144 | Pure Native CUDA `dSB` | **`+93.13 ± 44.70`** (`+0.021%`, `10/10`) | — | `430.7 MiB` |
+| **2D Torus `1024×1024`** (`16.0 s`) | **1,048,576** | Pure Native CUDA `dSB` | **`+5,840.05 ± 140.99`** (`+0.434%`, `10/10`) | **`+4,955.48 ± 1,390.30`** (`5/5`) | **`1,027–1,052 MiB`** |
+
+*\*At a tighter `5.5 s` budget on 3D `30³`, `GPU-4L-RG` won `8/10` (`+19.58 ± 31.16`, $p = 0.042$); at `15.0 s`, RG overhead amortized to `4.7%` (`0.71 s`) and gain more than tripled to `+64.62` (`10/10`, $p = 0.00098$).*  
+*\*\*Honest effect-size disclosure: although 10/10 consistent ($d = 2.08$, $p = 0.00098$), the relative gain on short-budget 3D `64³` is small (`+0.021%`, `181/350 = 51.7%` positive RG calls) compared to `+0.43%–0.53%` (`218/218 = 100%` positive calls at `1024²`).*
+
+### 4. Non-Planar NP-Hard 3D Exact Tile-Planted Spin Glasses vs Exact Solvers & 1-Level Ablation
 - **Vs Exact Solvers (`HiGHS` MILP & 16-Thread `OR-Tools CP-SAT`):** Native CUDA `4L-RG` solved all 5/5 non-planar 3D exact tile-planted instances ($n = 512\text{–}13,824$) to certified `0.000%` global optimum in **`0.03–0.33 s`** (`2.73×–5.14×` faster than Native CUDA `PT+ICM`), whereas HiGHS (`gap = 264` to `31,196`) and 16-thread CP-SAT (`gap = 102` to `4,552`) timed out on all 5 at `15–29 s`.
 - **Causal Depth Ablation (`4L-RG` vs single-level `1L-MDR`):** On hard 2D tile-planted $p_{C2}=0.65$ (`tile_96²` $n=9,216$ & `tile_128²` $n=16,384$), `4L-RG` solved exact `0.000%` in `4.76 s` and `4.45–9.45 s` while `1L-MDR` failed at `35–45 s` (`gap = 54, 118`). At $n = 65,536$, `4L-RG` beat `1L-MDR` by **`+806` to `+982`** energy units.
 
@@ -59,7 +72,11 @@ python -m unittest test_verify.py -v
 # 2. Reproduce Stanford G-set + 3D exact tile-planted (~90 s, auto-downloads G-set from Stanford)
 python reproduce.py --suite quick
 
-# 3. Full suite: all 12 Stanford G-set (G11..G81), NP-hard 3D, and n=65,536 scaling
+# 3. Reproduce Katzgraber (2006) adaptive PT+ICM & 1,048,576-spin full-GPU suites
+python reproduce.py --suite katzgraber
+python reproduce.py --suite million
+
+# 4. Full suite: all 12 Stanford G-set (G11..G81), NP-hard 3D, Katzgraber PT, & 1M-spin scaling
 python reproduce.py --suite full
 ```
 
@@ -73,7 +90,8 @@ We explicitly document where `4L-RG` does **not** help:
 - **Dense all-to-all Sherrington–Kirkpatrick (SK) spin glasses:** Zero macro-domain gains (matches `dSB` within `0.01%`).
 - **Random 3-SAT at the phase transition ($\alpha = 4.26$):** Higher-order 3-SAT `MDR` yielded `0/12` wins due to expander hypergraph non-locality.
 - **Random 3-regular expander Max-Cut ($n \ge 4,096$):** `dSB+4L-RG` loses to Native CUDA `PT+ICM` (expander topology destroys spatial domains), though `PT+4L-RG` remains competitive (`+3.0` at $n=8,192$).
-- **Commercial MIP solvers & adaptive PT ladders:** Commercial Gurobi/CPLEX and Katzgraber (2006) adaptive swap-rate temperature schedules remain open comparisons for future community testing.
+- **Short-budget 3D `64³` ($n = 262,144$):** While `10/10` consistent ($p = 0.00098$), the relative gain (`+0.021%`, `51.7%` positive RG call rate) is practically small compared to 2D and Chimera geometries.
+- **Commercial MIP solvers & external hardware reproduction:** Commercial Gurobi/CPLEX, non-Ada GPU architectures (e.g., A100/H100), and **independent third-party reproduction** remain open for community verification. *(Thermodynamic-length Katzgraber 2006 adaptive GPU `PT+ICM` is now implemented and benchmarked in Section 3 above.)*
 
 ## Prior Art Attribution
 `4L-RG` builds directly on established foundations and does not claim them as new:

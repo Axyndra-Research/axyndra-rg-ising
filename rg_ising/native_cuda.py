@@ -147,6 +147,98 @@ __global__ void sparse_energy_kernel(
     atomicAdd(&energies[b], acc);
 }
 
+__global__ void cc_init_sig_kernel(
+    const float* __restrict__ rel_Kn,
+    unsigned int* __restrict__ sig,
+    int* __restrict__ parent,
+    int K,
+    int n
+) {
+    int u = blockIdx.x * blockDim.x + threadIdx.x;
+    if (u >= n) return;
+    unsigned int s = 0u;
+    for (int k = 1; k < K; ++k) {
+        if (rel_Kn[k * n + u] < 0.0f) {
+            s |= (1u << (k - 1));
+        }
+    }
+    sig[u] = s;
+    parent[u] = u;
+}
+
+__global__ void cc_hook_csr_kernel(
+    const int* __restrict__ indptr,
+    const int* __restrict__ indices,
+    const unsigned int* __restrict__ sig,
+    int* __restrict__ parent,
+    int* __restrict__ changed,
+    int n
+) {
+    int u = blockIdx.x * blockDim.x + threadIdx.x;
+    if (u >= n) return;
+    unsigned int su = sig[u];
+    int p0 = indptr[u];
+    int p1 = indptr[u + 1];
+    int ru = parent[u];
+    while (parent[ru] != ru) ru = parent[ru];
+    int local_changed = 0;
+    for (int p = p0; p < p1; ++p) {
+        int v = indices[p];
+        if (sig[v] != su) continue;
+        int rv = parent[v];
+        while (parent[rv] != rv) rv = parent[rv];
+        if (ru != rv) {
+            int hi = (ru > rv) ? ru : rv;
+            int lo = (ru < rv) ? ru : rv;
+            int old = atomicMin(&parent[hi], lo);
+            if (old > lo) local_changed = 1;
+            ru = lo;
+        }
+    }
+    if (local_changed) *changed = 1;
+}
+
+__global__ void cc_compress_kernel(
+    int* __restrict__ parent,
+    int n
+) {
+    int u = blockIdx.x * blockDim.x + threadIdx.x;
+    if (u >= n) return;
+    int r = parent[u];
+    while (parent[r] != r) r = parent[r];
+    parent[u] = r;
+}
+
+__global__ void absorb_frontier_csr_kernel(
+    const int* __restrict__ indptr,
+    const int* __restrict__ indices,
+    const int* __restrict__ dom_in,
+    int* __restrict__ dom_out,
+    int* __restrict__ changed,
+    int n
+) {
+    int u = blockIdx.x * blockDim.x + threadIdx.x;
+    if (u >= n) return;
+    int cur = dom_in[u];
+    if (cur >= 0) {
+        dom_out[u] = cur;
+        return;
+    }
+    int best = 2147483647;
+    int p0 = indptr[u];
+    int p1 = indptr[u + 1];
+    for (int p = p0; p < p1; ++p) {
+        int d = dom_in[indices[p]];
+        if (d >= 0 && d < best) best = d;
+    }
+    if (best < 2147483647) {
+        dom_out[u] = best;
+        *changed = 1;
+    } else {
+        dom_out[u] = -1;
+    }
+}
+
 } // extern "C"
 """
 
@@ -241,6 +333,10 @@ class NativeCudaKernels:
         self._fn_pt = self._get_func(b"pt_color_sweep_kernel")
         self._fn_dsb = self._get_func(b"sparse_dsb_step_kernel")
         self._fn_energy = self._get_func(b"sparse_energy_kernel")
+        self._fn_cc_init = self._get_func(b"cc_init_sig_kernel")
+        self._fn_cc_hook = self._get_func(b"cc_hook_csr_kernel")
+        self._fn_cc_compress = self._get_func(b"cc_compress_kernel")
+        self._fn_absorb = self._get_func(b"absorb_frontier_csr_kernel")
         self.sm_arch = f"sm_{maj}{minor}"
 
     def _get_func(self, name: bytes) -> ctypes.c_void_p:
@@ -315,6 +411,62 @@ class NativeCudaKernels:
             ],
         )
         return energies_B
+
+    def cc_init_sig(self, rel_Kn: torch.Tensor, sig: torch.Tensor, parent: torch.Tensor) -> None:
+        K, n = int(rel_Kn.shape[0]), int(rel_Kn.shape[1])
+        bx = 256
+        self._launch(
+            self._fn_cc_init,
+            ((n + bx - 1) // bx, 1, 1),
+            (bx, 1, 1),
+            [
+                ctypes.c_uint64(rel_Kn.data_ptr()),
+                ctypes.c_uint64(sig.data_ptr()),
+                ctypes.c_uint64(parent.data_ptr()),
+                ctypes.c_int32(K), ctypes.c_int32(n),
+            ],
+        )
+
+    def cc_hook_csr(self, indptr: torch.Tensor, indices: torch.Tensor, sig: torch.Tensor, parent: torch.Tensor, changed: torch.Tensor, n: int) -> None:
+        bx = 256
+        self._launch(
+            self._fn_cc_hook,
+            ((n + bx - 1) // bx, 1, 1),
+            (bx, 1, 1),
+            [
+                ctypes.c_uint64(indptr.data_ptr()),
+                ctypes.c_uint64(indices.data_ptr()),
+                ctypes.c_uint64(sig.data_ptr()),
+                ctypes.c_uint64(parent.data_ptr()),
+                ctypes.c_uint64(changed.data_ptr()),
+                ctypes.c_int32(n),
+            ],
+        )
+
+    def cc_compress(self, parent: torch.Tensor, n: int) -> None:
+        bx = 256
+        self._launch(
+            self._fn_cc_compress,
+            ((n + bx - 1) // bx, 1, 1),
+            (bx, 1, 1),
+            [ctypes.c_uint64(parent.data_ptr()), ctypes.c_int32(n)],
+        )
+
+    def absorb_frontier_csr(self, indptr: torch.Tensor, indices: torch.Tensor, dom_in: torch.Tensor, dom_out: torch.Tensor, changed: torch.Tensor, n: int) -> None:
+        bx = 256
+        self._launch(
+            self._fn_absorb,
+            ((n + bx - 1) // bx, 1, 1),
+            (bx, 1, 1),
+            [
+                ctypes.c_uint64(indptr.data_ptr()),
+                ctypes.c_uint64(indices.data_ptr()),
+                ctypes.c_uint64(dom_in.data_ptr()),
+                ctypes.c_uint64(dom_out.data_ptr()),
+                ctypes.c_uint64(changed.data_ptr()),
+                ctypes.c_int32(n),
+            ],
+        )
 
 
 def try_load_native_kernels(device: torch.device) -> NativeCudaKernels | None:
