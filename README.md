@@ -1,8 +1,12 @@
 # Axyndra RG-Ising (`4L-RG`)
 
+[![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24962918.svg)](https://doi.org/10.5281/zenodo.24962918)
+[![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24957788.svg)](https://doi.org/10.5281/zenodo.24957788)
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+
 **Multi-Level Recursive Real-Space Domain Renormalization for GPU Ising / QUBO Optimization**
 
-*Axyndra Research — Project Q-Genesis (Independent External Replication Release)*
+*Axyndra Research — Project Q-Genesis (Preprint: [10.5281/zenodo.24962918](https://doi.org/10.5281/zenodo.24962918) | Web Summary: [axyndra-research.org/q-genesis](https://axyndra-research.org/q-genesis/))*
 
 `4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator featuring **full-GPU native CUDA C++ Shiloach–Vishkin connected-component coarsening** (`GPU-4L-RG`). It accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** thermodynamic-length Katzgraber (2006) adaptive 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 1,048,576$ spins** in **`1.00–1.03 GiB` VRAM** (and **$n = 4,194,304$ spins** in **`2.97 GiB` VRAM**), verified across **4 GPUs, 3 NVIDIA architectures (`Ampere sm_86`, `Ada sm_89`, `Blackwell sm_121`), and both Windows `x86_64` and Linux `aarch64`**.
 
@@ -104,6 +108,21 @@ We explicitly document where `4L-RG` does **not** help:
 
 ## Clean-Room Replication
 See [PAPER_SPEC.md](PAPER_SPEC.md) for the complete mathematical specification, monotonicity proof, and 3D edge-disjoint cube-tiling derivation — everything required to reimplement `4L-RG` from scratch without inspecting `rg_ising/`.
+
+## Citation
+
+If you use this software or benchmark results, please cite the published Zenodo preprint:
+
+```bibtex
+@misc{aleman2026sparse4lrg,
+  author       = {Christopher Aleman},
+  title        = {Sparse Real-Space Domain Renormalization for GPU Ising Optimization: Shiloach--Vishkin Coarsening, Adaptive Parallel Tempering, and Million-Spin Scaling},
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24962918},
+  url          = {https://doi.org/10.5281/zenodo.24962918}
+}
+```
 
 ## License
 MIT License — see [LICENSE](LICENSE).
