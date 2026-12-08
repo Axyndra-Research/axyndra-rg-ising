@@ -4,7 +4,7 @@
 
 *Axyndra Research — Project Q-Genesis (Independent External Replication Release)*
 
-`4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator featuring **full-GPU native CUDA C++ Shiloach–Vishkin connected-component coarsening** (`GPU-4L-RG`). It accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** thermodynamic-length Katzgraber (2006) adaptive 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 1,048,576$ spins** in **`1.00–1.03 GiB` VRAM** on both desktop (RTX 4090) and 8 GiB laptop (RTX 4060) GPUs.
+`4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator featuring **full-GPU native CUDA C++ Shiloach–Vishkin connected-component coarsening** (`GPU-4L-RG`). It accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** thermodynamic-length Katzgraber (2006) adaptive 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 1,048,576$ spins** in **`1.00–1.03 GiB` VRAM** (and **$n = 4,194,304$ spins** in **`2.97 GiB` VRAM**), verified across **4 GPUs, 3 NVIDIA architectures (`Ampere sm_86`, `Ada sm_89`, `Blackwell sm_121`), and both Windows `x86_64` and Linux `aarch64`**.
 
 > **Status & Call for External Reproduction:** All results below were produced and audited internally (including a zero-shared-code Union-Find reimplementation and exact open-source solver checks). We are releasing this clean, self-contained replication package specifically to invite **independent external reproduction and adversarial stress-testing** on separate hardware.
 
@@ -40,17 +40,18 @@ Both `PT+4L-RG` and `Pure PT+ICM` run on the **exact same fused `sm_89` Native C
 | **2D Torus `256×256`** (`380 MB` VRAM) | 65,536 | `85,976.60` in **`10.2 s`** | Failed at `100.1 s` (`41.1M` rep-sweeps, `+310.4` behind) | **`>9.80×`** |
 | **10-Seed Power (3D `20³` + Chimera `32²`)** | 8k–8.2k | **8/10 wins** (`5/5` Chimera) | — | **Wilcoxon $p = 0.0098$** |
 
-### 3. 10-Seed Statistical Audit: Katzgraber (2006) Adaptive CUDA `PT+ICM` & Million-Spin Scaling (`60/60` RTX 4090 + `20/20` RTX 4060)
-Upgrading the fused native CUDA C++ `PT+ICM` engine with Predescu (2004) / Katzgraber (2006) thermodynamic-length adaptive $\beta$-scheduling beat static geometric GPU `PT+ICM` **`27/30`** (`8/10` Chimera, `9/10` 2D `256²`, `10/10` 3D `30³`). Coupling `GPU-4L-RG` (`25.5×–129.7×` faster coarsening than CPU BFS) to that identical adaptive engine still swept **`60/60`** on RTX 4090 and **`20/20`** on a 24-SM / 8 GiB RTX 4060 Laptop GPU:
+### 3. Multi-Architecture Statistical Audit: Katzgraber (2006) Adaptive CUDA `PT+ICM` & Ultra-Scale `1M–4.19M` Spins (`125 / 125` Across 4 GPUs)
+Upgrading the fused native CUDA C++ `PT+ICM` engine with Predescu (2004) / Katzgraber (2006) thermodynamic-length adaptive $\beta$-scheduling beat static geometric GPU `PT+ICM` **`27/30`** on RTX 4090 and **`10/10`** on Ampere RTX 3090. Coupling `GPU-4L-RG` (`25.5×–166.0×` faster coarsening than CPU BFS; `0.85–1.31 ms` on Linux `aarch64`) to that identical adaptive engine swept **`125 / 125` multi-seed runs** across 4 GPUs (`60/60` RTX 4090, `20/20` RTX 4060 Laptop, `25/25` Linux Ampere RTX 3090, `20/20` Linux Blackwell GB10):
 
-| Unseen Family (Matched Budget) | $n$ | Control (Identical Native CUDA Engine) | RTX 4090 (10 Seeds, Mean ± Std) | RTX 4060 Laptop (5 Seeds) | Peak Alloc VRAM |
-|---|---:|---|---:|---:|---:|
-| **Chimera `44×44`** (`4.5 s`) | 15,488 | Katzgraber (2006) Adaptive `PT+ICM` | **`+126.76 ± 15.91`** (`10/10`, $d=7.97$) | **`+130.52 ± 18.95`** (`5/5`) | `43.5 MiB` |
-| **3D Cubic `30³`** (`15.0 s`, NP-hard)\* | 27,000 | Katzgraber (2006) Adaptive `PT+ICM` | **`+64.62 ± 48.04`** (`10/10`, $d=1.35$) | — | `59.0 MiB` |
-| **2D Torus `256×256`** (`5.5 s`) | 65,536 | Katzgraber (2006) Adaptive `PT+ICM` | **`+645.70 ± 163.61`** (`10/10`, $d=3.95$) | **`+457.28 ± 210.34`** (`5/5`) | `123.5–130.6 MiB` |
-| **2D Torus `512×512`** (`10.0 s`) | 262,144 | Pure Native CUDA `dSB` | **`+1,763.96 ± 294.83`** (`+0.525%`, `10/10`) | **`+1,705.81 ± 407.65`** (`5/5`) | `402.0–405.7 MiB` |
-| **3D Cubic `64³`** (`12.0 s`, NP-hard)\*\* | 262,144 | Pure Native CUDA `dSB` | **`+93.13 ± 44.70`** (`+0.021%`, `10/10`) | — | `430.7 MiB` |
-| **2D Torus `1024×1024`** (`16.0 s`) | **1,048,576** | Pure Native CUDA `dSB` | **`+5,840.05 ± 140.99`** (`+0.434%`, `10/10`) | **`+4,955.48 ± 1,390.30`** (`5/5`) | **`1,027–1,052 MiB`** |
+| Unseen Family (Budget) | $n$ | Control (Identical Native CUDA Engine) | RTX 4090 (`sm_89`, 10 seeds) | RTX 4060 (`sm_89`, 5 seeds) | RTX 3090 (`sm_86`, Linux, 5 seeds) | GB10 (`sm_121`, Linux, 5 seeds) | Peak Alloc VRAM |
+|---|---:|---|---:|---:|---:|---:|---:|
+| **Chimera `44×44`** (`4.5 s`) | 15,488 | Katzgraber Adaptive `PT+ICM` | **`+126.76`** (`10/10`) | **`+130.52`** (`5/5`) | **`+116.73`** (`5/5`) | **`+108.35`** (`5/5`) | `42.8–43.5 MiB` |
+| **3D Cubic `30³`** (`15.0 s`, NP-hard)\* | 27,000 | Katzgraber Adaptive `PT+ICM` | **`+64.62`** (`10/10`) | — | **`+66.21`** (`5/5`) | — | `59.0–65.5 MiB` |
+| **2D Torus `256²`** (`5.5 s`) | 65,536 | Katzgraber Adaptive `PT+ICM` | **`+645.70`** (`10/10`) | **`+457.28`** (`5/5`) | **`+724.64`** (`5/5`) | **`+472.99`** (`5/5`) | `123.5–130.6 MiB` |
+| **2D Torus `512²`** (`10.0 s`) | 262,144 | Pure Native CUDA `dSB` | **`+1,763.96`** (`10/10`) | **`+1,705.81`** (`5/5`) | **`+1,930.55`** (`5/5`) | **`+1,781.70`** (`5/5`) | `402.0–406.4 MiB` |
+| **3D Cubic `64³`** (`12.0 s`, NP-hard)\*\* | 262,144 | Pure Native CUDA `dSB` | **`+93.13`** (`+0.021%`, `10/10`) | — | — | — | `430.7 MiB` |
+| **2D Torus `1024²`** (`16.0 s`) | **1,048,576** | Pure Native CUDA `dSB` | **`+5,840.05`** (`10/10`) | **`+4,955.48`** (`5/5`) | **`+5,759.24`** (`5/5`) | **`+5,746.63`** (`5/5`) | **`1,027–1,059 MiB`** |
+| **2D Torus `2048²`** (`30.0 s`, 1 seed) | **4,194,304** | Pure Native CUDA `dSB` | — | — | **`+11,754.63`** (`7/7` calls, `0.33 s` RG) | — | **`3,039 MiB` (`2.97 GiB`)** |
 
 *\*At a tighter `5.5 s` budget on 3D `30³`, `GPU-4L-RG` won `8/10` (`+19.58 ± 31.16`, $p = 0.042$); at `15.0 s`, RG overhead amortized to `4.7%` (`0.71 s`) and gain more than tripled to `+64.62` (`10/10`, $p = 0.00098$).*  
 *\*\*Honest effect-size disclosure: although 10/10 consistent ($d = 2.08$, $p = 0.00098$), the relative gain on short-budget 3D `64³` is small (`+0.021%`, `181/350 = 51.7%` positive RG calls) compared to `+0.43%–0.53%` (`218/218 = 100%` positive calls at `1024²`).*
@@ -91,7 +92,7 @@ We explicitly document where `4L-RG` does **not** help:
 - **Random 3-SAT at the phase transition ($\alpha = 4.26$):** Higher-order 3-SAT `MDR` yielded `0/12` wins due to expander hypergraph non-locality.
 - **Random 3-regular expander Max-Cut ($n \ge 4,096$):** `dSB+4L-RG` loses to Native CUDA `PT+ICM` (expander topology destroys spatial domains), though `PT+4L-RG` remains competitive (`+3.0` at $n=8,192$).
 - **Short-budget 3D `64³` ($n = 262,144$):** While `10/10` consistent ($p = 0.00098$), the relative gain (`+0.021%`, `51.7%` positive RG call rate) is practically small compared to 2D and Chimera geometries.
-- **Commercial MIP solvers & external hardware reproduction:** Commercial Gurobi/CPLEX, non-Ada GPU architectures (e.g., A100/H100), and **independent third-party reproduction** remain open for community verification. *(Thermodynamic-length Katzgraber 2006 adaptive GPU `PT+ICM` is now implemented and benchmarked in Section 3 above.)*
+- **Commercial MIP solvers & external third-party reproduction:** Commercial Gurobi/CPLEX, datacenter HBM GPUs (A100/H100), and **independent third-party reproduction** remain open for community verification. *(Thermodynamic-length Katzgraber 2006 adaptive GPU `PT+ICM` and 3-generation Ampere/Ada/Blackwell Linux/Windows verification are now included in Section 3 above.)*
 
 ## Prior Art Attribution
 `4L-RG` builds directly on established foundations and does not claim them as new:
