@@ -7,10 +7,13 @@ import numpy as np
 import torch
 
 from rg_ising.adaptive_pt import katzgraber_update_betas
+from rg_ising.aeg import AEGSelfGate
+from rg_ising.corr_tunnel import corr_tunnel_rg_solve_gpu
 from rg_ising.gpu_rg import (
     connected_signature_domains_gpu,
     contract_sparse_graph_gpu,
     exact_fp64_energy_gpu,
+    rg_mdr_solve_recursive_gpu,
 )
 from rg_ising.graph import (
     SparseIsingGraph,
@@ -21,6 +24,7 @@ from rg_ising.graph import (
     gen_tile_planted_3d,
 )
 from rg_ising.native_cuda import try_load_native_kernels
+from rg_ising.rewiring import make_3d_cubic_edges, rewire_degree_preserving
 from rg_ising.solvers import connected_signature_domains, contract_sparse_graph
 
 
@@ -110,6 +114,43 @@ class TestAxyndraRGIsing(unittest.TestCase):
         s0_gpu = torch.tensor(elites[0], device=device)
         mg, intra = contract_sparse_graph_gpu(s0_gpu, dom_g_t, m_g, g)
         self.assertAlmostEqual(exact_fp64_energy_gpu(s0_gpu, g), intra + exact_fp64_energy(np.ones(m_g, dtype=np.float32), mg), places=4)
+
+    def test_v020_rewiring_and_aeg_self_gate(self) -> None:
+        n, u, v, w = make_3d_cubic_edges(6, seed=42)
+        g_rw, stats = rewire_degree_preserving(n, u, v, w, p_rewire=0.30, seed=1042)
+        deg_orig = np.bincount(np.concatenate([u, v]), minlength=n)
+        deg_rw = np.diff(g_rw.indptr)
+        np.testing.assert_array_equal(deg_orig, deg_rw)
+        np.testing.assert_allclose(np.sort(w), np.sort(g_rw.edges_w), atol=1e-6)
+        self.assertGreater(stats["lattice_edge_retention"], 0.5)
+
+        gate = AEGSelfGate(enabled=True)
+        self.assertIsNotNone(gate.check_structural_abort(50, 1000, 0.80, 0.50, depth=0, has_field=False))
+        self.assertIsNone(gate.check_structural_abort(50, 1000, 0.80, 0.50, depth=0, has_field=True))
+
+    def test_v020_rg_v2_and_corrtunnel_gpu_monotonicity(self) -> None:
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA GPU required")
+        device = torch.device("cuda:0")
+        k = try_load_native_kernels(device)
+        if k is None:
+            self.skipTest("NVRTC unavailable")
+        g = gen_3d_cubic(6, seed=88)
+        rng = np.random.default_rng(88)
+        elites = rng.choice(np.array([-1.0, 1.0], dtype=np.float32), size=(7, g.n))
+        base = exact_fp64_energy(elites[0], g)
+
+        s_v2, sc_v2, _ = rg_mdr_solve_recursive_gpu(
+            k, elites[:5], g, device, seed=10, rigid_theta=0.25, anti_percolation=True, use_macro_pt=True
+        )
+        self.assertGreaterEqual(sc_v2, base - 1e-6)
+        self.assertAlmostEqual(sc_v2, exact_fp64_energy(s_v2, g), places=4)
+
+        s_ct, sc_ct, _ = corr_tunnel_rg_solve_gpu(
+            k, elites, g, device, seed=11, use_hub_bridges=True, use_frust_tunnel=True
+        )
+        self.assertGreaterEqual(sc_ct, base - 1e-6)
+        self.assertAlmostEqual(sc_ct, exact_fp64_energy(s_ct, g), places=4)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,9 @@ def _sparse_score(spins: torch.Tensor, g: SparseIsingGraph) -> torch.Tensor:
 
 
 @torch.no_grad()
-def sparse_1flip_polish(spins: torch.Tensor, g: SparseIsingGraph, max_passes: int = 30) -> tuple[torch.Tensor, torch.Tensor]:
+def sparse_1flip_polish(
+    spins: torch.Tensor, g: SparseIsingGraph, max_passes: int = 30, mv_mode: str = "csr"
+) -> tuple[torch.Tensor, torch.Tensor]:
     """O(K * Delta) per-pass GPU greedy 1-flip local polish (no dense n x n matrix)."""
     s = spins.clone()
     quad_fields = _sparse_mv(s, g)
@@ -95,6 +97,15 @@ def _pytorch_dsb_burst(g: SparseIsingGraph, x: torch.Tensor, y: torch.Tensor, st
             best_sc = torch.where(imp, sc, best_sc)
             best_s = torch.where(imp.unsqueeze(1), s, best_s)
     return best_s, best_sc
+
+
+@torch.no_grad()
+def sparse_dsb_burst(
+    g: SparseIsingGraph, x: torch.Tensor, y: torch.Tensor, steps: int = 160, mv_mode: str = "csr"
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    c0 = 0.5 / max(1e-6, g.frobenius_norm / math.sqrt(max(1, g.n)))
+    best_s, best_sc = _pytorch_dsb_burst(g, x, y, steps=steps, c0=c0)
+    return x, y, best_s, best_sc
 
 
 def select_diverse_elites(spins_np: np.ndarray, scores_np: np.ndarray, k_elite: int = 5, min_hamming_frac: float = 0.03) -> np.ndarray:

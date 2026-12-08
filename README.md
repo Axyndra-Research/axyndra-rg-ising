@@ -1,12 +1,20 @@
-# Axyndra RG-Ising (`4L-RG`)
+# Axyndra RG-Ising (`4L-RG` / `v0.2.0`)
 
 [![Preprint DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24962918.svg)](https://doi.org/10.5281/zenodo.24962918)
 [![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24957788.svg)](https://doi.org/10.5281/zenodo.24957788)
+[![Version](https://img.shields.io/badge/Version-0.2.0-blue.svg)](rg_ising/__init__.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
-**Multi-Level Recursive Real-Space Domain Renormalization for GPU Ising / QUBO Optimization**
+**Multi-Level Recursive Real-Space & Correlation-Core Domain Renormalization (`4L-RG-v2`, `AEG`, `CorrTunnel-RG`) for GPU Ising / QUBO Optimization**
 
-*Axyndra Research — Project Q-Genesis (Preprint: [10.5281/zenodo.24962918](https://doi.org/10.5281/zenodo.24962918) | Web Summary: [axyndra-research.org/q-genesis](https://axyndra-research.org/q-genesis/))*
+*Axyndra Research — Project Q-Genesis (Paper #1 Preprint: [10.5281/zenodo.24962918](https://doi.org/10.5281/zenodo.24962918) | Web Summary: [axyndra-research.org/q-genesis](https://axyndra-research.org/q-genesis/))*
+
+> **New in `v0.2.0` (Phase II Release):**
+> - **`4L-RG-v2` (`rg_ising.gpu_rg`):** Anti-percolation dynamic level cap + frustration-filtered rigid-backbone Shiloach–Vishkin hooking + native CUDA CSR macro-PT+ICM + arbitrary-degree nonzero-field (`CSR+h`) kernels — delivering **`29.3×` higher gain than `v1` on NP-hard 3D `64³`** (`+2,566.65` / `+0.588%`, `100%` hit rate) and pushing the degree-preserving rewiring crossover from $p^*(v1) \approx 0.28\text{–}0.30$ to $p^*(v2) > 1.0$.
+> - **100%-GPU `CorrCore` / `CorrBridge` / `CorrTunnel` (`rg_ising.corr_tunnel`):** Replaces discrete $K \to 2$ decrementing with a continuous $K=9$ full-ensemble correlation ladder directly inside GPU Shiloach–Vishkin (plus 2-hop frustrated-hub bridging and frustration-gated boundary dilation), beating `4L-RG-v2` on **`7/7` non-geometric expander & barrier panels** across RTX 4090 & Spark RTX 3090 — up to **`9.58×` v2 (`10/10`, $p=0.00195$) on `3d32_p030_dsb`**, **`+142.3` over v2 (`10/10`, $p=0.00195$) on `3reg_16k_dsb`**, and **`2.69×` v2 (`9/10`, $p=0.0195$) on zero-geometry $p=1.0$ 6-regular expanders**.
+> - **Adaptive Emergent Geometry (`rg_ising.aeg.AEGSelfGate`):** Online cost-aware self-gating that automatically hands 100% of remaining wall-clock budget back to Pure `AdaptPT` / `dSB` on unstructured dense SK, dense MIS, or convex PSD QUBOs (`0/192` honest negative on real `Qwen3.5 BF16` LLM quantization Hessians).
+> - **Exact Degree- & Weight-Preserving Rewiring (`rg_ising.rewiring`):** Reproducible small-world / expander phase-diagram generator.
+> - **Clean Architectural Dispatch Rule:** Use `CorrCore` / `CorrTunnel` on zero-field ($h = 0$) and parity-symmetric non-geometric glasses (`expanders`, `rewired lattices`, `MAX-3XORSAT`); keep `4L-RG-v2 + AEGSelfGate` on strong-field ($h \neq 0$) antiferromagnetic MIS (`socfb-trinity100`).
 
 `4L-RG` is a pure $O(n\Delta)$ sparse, engine-agnostic collective tunneling operator featuring **full-GPU native CUDA C++ Shiloach–Vishkin connected-component coarsening** (`GPU-4L-RG`). It accelerates **both** GPU Discrete Simulated Bifurcation (`dSB`, Goto et al. 2021) **and** thermodynamic-length Katzgraber (2006) adaptive 128-replica Parallel Tempering with Houdayer Isoenergetic Cluster Moves (`PT+ICM`, Houdayer 2001; Zhu et al. 2015) across spatially structured and modular frustrated spin glasses up to **$n = 1,048,576$ spins** in **`1.00–1.03 GiB` VRAM** (and **$n = 4,194,304$ spins** in **`2.97 GiB` VRAM**), verified across **4 GPUs, 3 NVIDIA architectures (`Ampere sm_86`, `Ada sm_89`, `Blackwell sm_121`), and both Windows `x86_64` and Linux `aarch64`**.
 

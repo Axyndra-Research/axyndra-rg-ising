@@ -1,5 +1,7 @@
-"""Axyndra RG-Ising: Multi-Level Recursive Real-Space Domain Renormalization (4L-RG)
-for GPU Parallel Tempering + ICM and Discrete Simulated Bifurcation."""
+"""Axyndra RG-Ising v0.2.0: Multi-Level Recursive Real-Space & Correlation-Core
+Domain Renormalization (4L-RG-v2, AEG, & CorrTunnel-RG) for GPU Ising / QUBO Optimization."""
+
+__version__ = "0.2.0"
 
 from rg_ising.graph import (
     SparseIsingGraph,
@@ -19,9 +21,30 @@ from rg_ising.gpu_rg import (
     connected_signature_domains_gpu,
     contract_sparse_graph_gpu,
     exact_fp64_energy_gpu,
+    macro_pt_solve_gpu,
     make_gpu_rg_solver,
     rg_mdr_solve_recursive_gpu,
     run_dsb_gpu_4lrg,
+)
+from rg_ising.aeg import (
+    AEGSelfGate,
+    aeg_rg_solve_gpu,
+    corr_cluster_domains_gpu,
+    run_aeg_dsb_gpu,
+    run_aeg_pt_icm_gpu,
+)
+from rg_ising.corr_tunnel import (
+    compute_local_satisfaction_gpu,
+    corr_backbone_domains_gpu,
+    corr_tunnel_rg_solve_gpu,
+    frustration_gated_dilate_gpu,
+    run_corr_tunnel_dsb_gpu,
+    run_corr_tunnel_pt_icm_gpu,
+)
+from rg_ising.rewiring import (
+    make_2d_torus_edges,
+    make_3d_cubic_edges,
+    rewire_degree_preserving,
 )
 from rg_ising.solvers import (
     run_dsb_arm,
@@ -30,6 +53,7 @@ from rg_ising.solvers import (
 )
 
 __all__ = [
+    "__version__",
     "SparseIsingGraph",
     "exact_fp64_energy",
     "exact_fp64_energy_gpu",
@@ -43,9 +67,24 @@ __all__ = [
     "run_adaptive_pt_icm",
     "connected_signature_domains_gpu",
     "contract_sparse_graph_gpu",
+    "macro_pt_solve_gpu",
     "rg_mdr_solve_recursive_gpu",
     "make_gpu_rg_solver",
     "run_dsb_gpu_4lrg",
+    "AEGSelfGate",
+    "corr_cluster_domains_gpu",
+    "aeg_rg_solve_gpu",
+    "run_aeg_dsb_gpu",
+    "run_aeg_pt_icm_gpu",
+    "compute_local_satisfaction_gpu",
+    "corr_backbone_domains_gpu",
+    "frustration_gated_dilate_gpu",
+    "corr_tunnel_rg_solve_gpu",
+    "run_corr_tunnel_dsb_gpu",
+    "run_corr_tunnel_pt_icm_gpu",
+    "make_2d_torus_edges",
+    "make_3d_cubic_edges",
+    "rewire_degree_preserving",
     "run_dsb_arm",
     "run_pt_icm",
     "run_pt_icm_4lrg",
