@@ -100,7 +100,7 @@ The RTX 4090 runs used the same native PT+ICM kernels for both methods. The timi
 | Chimera 44×44 | 15,488 | 25,816.27 | 6.0 s | 52.7 s | 8.77× |
 | 2D torus 256² | 65,536 | 85,976.60 | 10.2 s | Target missed at 100.1 s | >9.80× |
 
-In a separate ten-seed test on 3D 20³ and Chimera 32², PT with coarsening won 8/10 comparisons, including 5/5 on Chimera (reported Wilcoxon p = 0.0098).
+Across ten paired comparisons on 3D 20³ and Chimera 32², PT with coarsening won eight (reported Wilcoxon p = 0.0098). It won all five Chimera comparisons.
 
 ### Scaling across four GPUs
 
@@ -129,7 +129,7 @@ On the 96² and 128² tile-planted tests with a hard-tile fraction of 0.65, four
 - **Dense spin glasses.** On the tested Sherrington–Kirkpatrick instances, grouping delivered no measurable gain over dSB.
 - **Random 3-SAT.** The original higher-order method won 0 of 12 tests at a clause-to-variable ratio of 4.26.
 - **Random regular graphs.** On the reported 3-regular Max-Cut tests from 4,096 vertices, dSB with the original 4L-RG fell behind native PT+ICM. Later correlation-based tests used different controls.
-- **Dense weight rounding.** On 192 tested Qwen3.5 weight rows, the adaptive method failed to improve on coordinate descent. See [Paper 2](https://doi.org/10.5281/zenodo.24985384).
+- **Dense weight rounding.** In four Qwen3.5 weight-rounding conditions with 48 row-level trials each, the adaptive method never improved on coordinate descent. See [Paper 2](https://doi.org/10.5281/zenodo.24985384).
 - **Scope.** The tables do not cover commercial MIP solvers or datacenter GPUs such as A100 and H100.
 
 ## Related work
